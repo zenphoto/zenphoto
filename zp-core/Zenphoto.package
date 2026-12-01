@@ -1162,6 +1162,7 @@ zp-core/zp-extensions/openstreetmap/images/toggle.png
 zp-core/zp-extensions/openstreetmap/images/toggle.svg
 zp-core/zp-extensions/openstreetmap/L.Control.MousePosition.css
 zp-core/zp-extensions/openstreetmap/L.Control.MousePosition.js
+zp-core/zp-extensions/openstreetmap/leaflet-gpx.js
 zp-core/zp-extensions/openstreetmap/leaflet-providers.js
 zp-core/zp-extensions/openstreetmap/leaflet.css
 zp-core/zp-extensions/openstreetmap/leaflet.js
@@ -1731,4 +1732,4 @@ zp-core/setup/setup-option-defaults.php:*
 zp-core/setup/setup-primitive.php:*
 zp-core/setup/setup-sqlform.php:*
 zp-core/setup/setup.css:*
-1733
+1734
