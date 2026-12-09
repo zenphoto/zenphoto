@@ -107,7 +107,7 @@
 						case OPTION_TYPE_PASSWORD:
 						case OPTION_TYPE_TEXTBOX:
 						case OPTION_TYPE_TEXTAREA:
-						case OPTION_TYPE_RICHTEXT;
+						case OPTION_TYPE_RICHTEXT:
 							if ($type == OPTION_TYPE_CLEARTEXT) {
 								$clear = 'clear';
 							} else {

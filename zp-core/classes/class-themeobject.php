@@ -543,7 +543,7 @@ class ThemeObject extends PersistentObject {
 			case 2:
 				$this->setPublished(0);
 				return false;
-			default;
+			default:
 				return true;
 		}
 	}
