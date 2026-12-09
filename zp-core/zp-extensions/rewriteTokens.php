@@ -91,7 +91,7 @@ class rewriteTokens {
 	 * Adds missing individual default tokens to the $conf_vars property
 	 */
 	function addMissingDefaultTokens() {
-		$tokens = array_keys(getDefaultRewriteTokens(null));
+		$tokens = array_keys(getDefaultRewriteTokens(''));
 		foreach ($tokens as $token) {
 			if (!isset($this->conf_vars[$token])) {
 				$this->conf_vars[$token] = getDefaultRewriteTokens($token);
