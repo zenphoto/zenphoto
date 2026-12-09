@@ -679,7 +679,6 @@ zp-core/zp-extensions/class-video.php
 zp-core/zp-extensions/class-video/getid3
 zp-core/zp-extensions/class-video/getid3/getid3.lib.php
 zp-core/zp-extensions/class-video/getid3/getid3.php
-zp-core/zp-extensions/class-video/getid3/license.txt
 zp-core/zp-extensions/class-video/getid3/module.audio-video.mpeg.php
 zp-core/zp-extensions/class-video/getid3/module.audio-video.quicktime.php
 zp-core/zp-extensions/class-video/getid3/module.audio.aac.php
@@ -1732,4 +1731,4 @@ zp-core/setup/setup-option-defaults.php:*
 zp-core/setup/setup-primitive.php:*
 zp-core/setup/setup-sqlform.php:*
 zp-core/setup/setup.css:*
-1734
+1733
