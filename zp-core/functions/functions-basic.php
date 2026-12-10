@@ -1631,7 +1631,11 @@ function curlRequest($uri, $options = array()) {
 		} else {
 			$result = $curl_exec;
 		}
-		curl_close($ch);
+		if (PHP_VERSION_ID >= 80000) {
+     		unset($ch);
+ 		} else {
+     		curl_close($ch);
+ 		}
 		return $result;
 	}
 	debugLog(gettext('ERROR: Your server does not support cURL.'));
