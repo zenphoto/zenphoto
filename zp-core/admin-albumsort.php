@@ -25,68 +25,140 @@ if (isset($_GET['album'])) {
 	}
 	if (isset($_GET['saved'])) {
 		XSRFdefender('save_sort');
-		
-		$newsort = '';
-		$newsort_status = '';
-		if (isset($_POST['albumimagesort'])) {
-			list($newsort, $newsort_status) = setAdminGallerySort('albumimagesort', sanitize($_POST['albumimagesort'],3), sanitize($_POST['albumimagesort_status'],3), true);
-		}
-		
-		if (isset($_POST['ids'])) { //	process bulk actions, not individual image actions.
-			$action = processImageBulkActions($album);
-			if (!empty($action)) {
-				$_GET['bulkmessage'] = $action;
-			}
-		} else {
-			if(!empty($_POST['sortableList']) && is_string($_POST['sortableList']) && $newsort == 'manual') {
-				$orderArray = array();
-				$valid = true;
-				foreach (explode('&', $_POST['sortableList']) as $item) {
-					if (!preg_match('/^id\[\]=([0-9]+)$/', $item, $matches)) {
-						$valid = false;
-						break;
-					}
-					$id = (int) $matches[1];
-					if ($id <= 0 || in_array($id, $orderArray, true)) {
-						$valid = false;
-						break;
-					}
-					$orderArray[] = $id;
+
+		//	Parse the posted sort list and check the submission is complete
+		//	before anything is written. checkForPostTruncation is the last
+		//	field of the form, so it is missing if the submission was cut
+		//	short (for example by max_input_vars); sortableListCount is
+		//	posted with the list and must match the number of ids in it.
+		$orderArray = array();
+		$sortListValid = true;
+		$sortListPosted = !empty($_POST['sortableList']) && is_string($_POST['sortableList']);
+		if ($sortListPosted) {
+			foreach (explode('&', $_POST['sortableList']) as $item) {
+				if (!preg_match('/^id\[\]=([0-9]+)$/', $item, $matches)) {
+					$sortListValid = false;
+					break;
 				}
-				if ($valid && !empty($orderArray)) {
-					//	Check the whole list against this album before writing
-					//	anything, so a list that does not match it changes nothing.
-					$albumid = (int) $album->getID();
-					$sql = 'SELECT `id` FROM ' . $_zp_db->prefix('images') . ' WHERE `albumid`=' . $albumid . ' AND `id` IN (' . implode(',', $orderArray) . ')';
-					$result = $_zp_db->query($sql);
-					$found = array();
-					if ($result) {
-						while ($row = $_zp_db->fetchAssoc($result)) {
-							$found[] = (int) $row['id'];
-						}
-						$_zp_db->freeResult($result);
-					}
-					sort($found);
-					$expected = $orderArray;
-					sort($expected);
-					if ($found === $expected) {
-						foreach ($orderArray as $key => $id) {
-							$sql = 'UPDATE ' . $_zp_db->prefix('images') . ' SET `sort_order`=' . $_zp_db->quote(sprintf('%03u', $key)) . ' WHERE `id`=' . $id . ' AND `albumid`=' . $albumid;
-							$_zp_db->query($sql);
-						}
-						$album->setSortType("manual");
-						$album->setSortDirection(false, 'image');
-						$album->setLastChangeUser($_zp_current_admin_obj->getLoginName());
-						$album->save();
-						$_GET['saved'] = 1;
-					}
+				$id = (int) $matches[1];
+				if ($id <= 0 || in_array($id, $orderArray, true)) {
+					$sortListValid = false;
+					break;
 				}
+				$orderArray[] = $id;
 			}
 		}
-		if(!isset($_POST['checkForPostTruncation'])) {
+		$postTruncated = !isset($_POST['checkForPostTruncation']);
+		if ($sortListPosted && (!isset($_POST['sortableListCount']) || !is_string($_POST['sortableListCount']) || !ctype_digit($_POST['sortableListCount']) || (int) $_POST['sortableListCount'] !== count($orderArray))) {
+			$postTruncated = true;
+		}
+		if ($postTruncated) {
 			$_GET['post_error'] = 1;
+		} else {
+			$newsort = '';
+			$newsort_status = '';
+			if (isset($_POST['albumimagesort'])) {
+				list($newsort, $newsort_status) = setAdminGallerySort('albumimagesort', sanitize($_POST['albumimagesort'],3), sanitize($_POST['albumimagesort_status'],3), true);
+			}
+
+			if (isset($_POST['ids'])) { //	process bulk actions, not individual image actions.
+				$action = processImageBulkActions($album);
+				if (!empty($action)) {
+					$_GET['bulkmessage'] = $action;
+				}
+			} else if ($sortListPosted && $sortListValid && $newsort == 'manual') {
+				//	Check the whole list against this album before writing
+				//	anything, so a list that does not match it changes nothing.
+				//	The status filter can hide some images, so the posted list
+				//	may be only part of the album: images that are not posted
+				//	keep their current positions and the posted images take
+				//	the positions they already occupy, in the posted order.
+				$albumid = (int) $album->getID();
+				$sql = 'SELECT `id` FROM ' . $_zp_db->prefix('images') . ' WHERE `albumid`=' . $albumid . ' ORDER BY `sort_order` ASC, `id` ASC';
+				$result = $_zp_db->query($sql, false);
+				$currentOrder = array();
+				if ($result) {
+					while ($row = $_zp_db->fetchAssoc($result)) {
+						$currentOrder[] = (int) $row['id'];
+					}
+					$_zp_db->freeResult($result);
+				}
+				$posted = array_flip($orderArray);
+				$valid = $result && count($currentOrder) >= count($orderArray);
+				if ($valid) {
+					foreach ($orderArray as $id) {
+						if (!in_array($id, $currentOrder, true)) {
+							$valid = false;
+							break;
+						}
+					}
+				}
+				if ($valid) {
+					$mergedOrder = array();
+					$next = 0;
+					foreach ($currentOrder as $id) {
+						if (isset($posted[$id])) {
+							$mergedOrder[] = $orderArray[$next];
+							$next++;
+						} else {
+							$mergedOrder[] = $id;
+						}
+					}
+					//	Write the new order in a single statement inside a
+					//	transaction, together with the album switch to manual
+					//	sorting, so a failed update leaves no partial order.
+					$cases = '';
+					foreach ($mergedOrder as $key => $id) {
+						$cases .= ' WHEN ' . $id . ' THEN ' . $_zp_db->quote(sprintf('%03u', $key));
+					}
+					$sql = 'UPDATE ' . $_zp_db->prefix('images') . ' SET `sort_order`=CASE `id`' . $cases . ' ELSE `sort_order` END WHERE `albumid`=' . $albumid . ' AND `id` IN (' . implode(',', $mergedOrder) . ')';
+					if ($_zp_db->query('START TRANSACTION', false)) {
+						$albumTouched = false;
+						$saved = $_zp_db->query($sql, false) !== false;
+						if ($saved) {
+							$albumTouched = true;
+							$oldSortType = $album->get('sort_type');
+							$oldSortDirection = $album->get('image_sortdirection');
+							$oldLastChangeUser = $album->get('lastchangeuser');
+							$album->setSortType("manual");
+							$album->setSortDirection(false, 'image');
+							$album->setLastChangeUser($_zp_current_admin_obj->getLoginName());
+							if (!$album->save()) {
+								//	save() also returns false when the album already
+								//	had these values and no row changed, so check
+								//	the stored values before giving up.
+								$sql = 'SELECT `sort_type`, `image_sortdirection` FROM ' . $_zp_db->prefix('albums') . ' WHERE `id`=' . $albumid;
+								$result = $_zp_db->query($sql, false);
+								$row = $result ? $_zp_db->fetchAssoc($result) : false;
+								if ($result) {
+									$_zp_db->freeResult($result);
+								}
+								$saved = $row && $row['sort_type'] == 'manual' && (int) $row['image_sortdirection'] === 0;
+							}
+							if (!$saved) {
+								$album->set('sort_type', $oldSortType);
+								$album->set('image_sortdirection', $oldSortDirection);
+								$album->set('lastchangeuser', $oldLastChangeUser);
+							}
+						}
+						if ($saved && $_zp_db->query('COMMIT', false)) {
+							$_GET['saved'] = 1;
+						} else {
+							if ($albumTouched) {
+								$album->set('sort_type', $oldSortType);
+								$album->set('image_sortdirection', $oldSortDirection);
+								$album->set('lastchangeuser', $oldLastChangeUser);
+							}
+							$_zp_db->query('ROLLBACK', false);
+							$_GET['edit_error'] = gettext('The sort order could not be saved.');
+						}
+					} else {
+						$_GET['edit_error'] = gettext('The sort order could not be saved.');
+					}
+				}
+			}
 		}
-	} 
+	}
 	if (isset($_GET['action']) && isset($_GET['image'])) {
 		$action = sanitize($_GET['action']);
 		$filename = sanitize($_GET['image']);
@@ -208,7 +280,9 @@ echo "\n</head>";
 									$('#images').sortable();
 								});
 								function postSort(form) {
-									$('#sortableList').val($('#images').sortable('serialize'));
+									var sortableList = $('#images').sortable('serialize');
+									$('#sortableList').val(sortableList);
+									$('#sortableListCount').val(sortableList ? sortableList.split('&').length : 0);
 									form.submit();
 								}
 							</script>
@@ -280,6 +354,7 @@ echo "\n</head>";
 						<div>
 							<?php if ($oldalbumimagesort == 'manual') { ?>
 							<input type="hidden" id="sortableList" name="sortableList" value="" />
+							<input type="hidden" id="sortableListCount" name="sortableListCount" value="" />
 							<?php } ?>
 							<p class="buttons">
 								<a href="<?php echo WEBPATH . '/' . ZENFOLDER . '/admin-edit.php?page=edit' . $parent; ?>">
