@@ -38,18 +38,48 @@ if (isset($_GET['album'])) {
 				$_GET['bulkmessage'] = $action;
 			}
 		} else {
-			if(!empty($_POST['sortableList']) && $newsort == 'manual') {
-				$orderArray = explode('&', str_replace('id[]=', '', $_POST['sortableList']));
-				if (is_array($orderArray) && !empty($orderArray)) {
-					foreach ($orderArray as $key => $id) {
-						$sql = 'UPDATE ' . $_zp_db->prefix('images') . ' SET `sort_order`=' . $_zp_db->quote(sprintf('%03u', $key)) . ' WHERE `id`=' . sanitize_numeric($id);
-						$_zp_db->query($sql);
+			if(!empty($_POST['sortableList']) && is_string($_POST['sortableList']) && $newsort == 'manual') {
+				$orderArray = array();
+				$valid = true;
+				foreach (explode('&', $_POST['sortableList']) as $item) {
+					if (!preg_match('/^id\[\]=([0-9]+)$/', $item, $matches)) {
+						$valid = false;
+						break;
 					}
-					$album->setSortType("manual");
-					$album->setSortDirection(false, 'image');
-					$album->setLastChangeUser($_zp_current_admin_obj->getLoginName());
-					$album->save();
-					$_GET['saved'] = 1;
+					$id = (int) $matches[1];
+					if ($id <= 0 || in_array($id, $orderArray, true)) {
+						$valid = false;
+						break;
+					}
+					$orderArray[] = $id;
+				}
+				if ($valid && !empty($orderArray)) {
+					//	Check the whole list against this album before writing
+					//	anything, so a list that does not match it changes nothing.
+					$albumid = (int) $album->getID();
+					$sql = 'SELECT `id` FROM ' . $_zp_db->prefix('images') . ' WHERE `albumid`=' . $albumid . ' AND `id` IN (' . implode(',', $orderArray) . ')';
+					$result = $_zp_db->query($sql);
+					$found = array();
+					if ($result) {
+						while ($row = $_zp_db->fetchAssoc($result)) {
+							$found[] = (int) $row['id'];
+						}
+						$_zp_db->freeResult($result);
+					}
+					sort($found);
+					$expected = $orderArray;
+					sort($expected);
+					if ($found === $expected) {
+						foreach ($orderArray as $key => $id) {
+							$sql = 'UPDATE ' . $_zp_db->prefix('images') . ' SET `sort_order`=' . $_zp_db->quote(sprintf('%03u', $key)) . ' WHERE `id`=' . $id . ' AND `albumid`=' . $albumid;
+							$_zp_db->query($sql);
+						}
+						$album->setSortType("manual");
+						$album->setSortDirection(false, 'image');
+						$album->setLastChangeUser($_zp_current_admin_obj->getLoginName());
+						$album->save();
+						$_GET['saved'] = 1;
+					}
 				}
 			}
 		}
