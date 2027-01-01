@@ -38,7 +38,7 @@ if (isset($_GET['album'])) {
 				$_GET['bulkmessage'] = $action;
 			}
 		} else {
-			if(isset($_POST['sortableList']) && $newsort == 'manual' && !isset($_POST['albumimagesort_status'])) {
+			if(!empty($_POST['sortableList']) && $newsort == 'manual') {
 				$orderArray = explode('&', str_replace('id[]=', '', $_POST['sortableList']));
 				if (is_array($orderArray) && !empty($orderArray)) {
 					foreach ($orderArray as $key => $id) {
